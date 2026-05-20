@@ -19,7 +19,6 @@ interface Product {
   featured?: boolean;
 }
 
-
 interface Category {
   id: number;
   name: string;
@@ -31,6 +30,7 @@ export default function PublicBrowsePage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [minEcoScore, setMinEcoScore] = useState(0);
 
   // Filters
   const [filterCategory, setFilterCategory] = useState<string>("all");
@@ -57,7 +57,6 @@ export default function PublicBrowsePage() {
     try {
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/categories/`);
       const data = await res.json();
-      console.log("RAW RESPONSE:", data);
       setCategories(data);
     } catch (err) {
       console.error("Failed to fetch categories:", err);
@@ -67,14 +66,12 @@ export default function PublicBrowsePage() {
   const fetchProducts = async () => {
     setLoading(true);
     try {
-      // public endpoint
       let url = `${process.env.NEXT_PUBLIC_API_URL}/api/products/`;
       const params = new URLSearchParams();
 
       if (filterCategory !== "all") params.append("category", filterCategory);
       if (filterPrice !== "all") params.append("price__lte", filterPrice);
 
-      // sort
       if (sortBy === "price_low") params.append("ordering", "price");
       else if (sortBy === "price_high") params.append("ordering", "-price");
       else params.append("ordering", "-created_at");
@@ -94,28 +91,26 @@ export default function PublicBrowsePage() {
     }
   };
 
-  // 👇 Redirect guests to login instead of saving
   const toggleSaveProduct = (product: Product) => {
-    // Check if user token/session exists (adjust this key if your app stores differently)
     const token = localStorage.getItem("access_token");
-
     if (!token) {
-      // redirect unauthenticated user
       router.push("/login");
       return;
     }
-
     const saved = localStorage.getItem("savedProducts");
     const savedList: Product[] = saved ? JSON.parse(saved) : [];
-
     const exists = savedList.some((p) => p.id === product.id);
     const updated = exists
       ? savedList.filter((p) => p.id !== product.id)
       : [...savedList, product];
-
     localStorage.setItem("savedProducts", JSON.stringify(updated));
     setSavedProducts(updated.map((p) => p.id));
   };
+
+  // --- Sustainability Score Filtering ---
+  const filteredProducts = products.filter(
+    (product) => (product.eco_score ?? 0) >= minEcoScore
+  );
 
   return (
     <div className="space-y-6 bg-gray-100 min-h-screen p-6">
@@ -162,6 +157,24 @@ export default function PublicBrowsePage() {
         </div>
 
         <div className="flex-1">
+          <label htmlFor="ecoScore" className="block text-sm font-medium text-gray-700 mb-2">
+            Min EcoScore:
+          </label>
+          <select
+            id="ecoScore"
+            value={minEcoScore}
+            onChange={e => setMinEcoScore(Number(e.target.value))}
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-gray-700"
+          >
+            {[0, 20, 40, 60, 80].map(score => (
+              <option key={score} value={score}>
+                {score}+
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex-1">
           <label className="block text-sm font-medium text-gray-700 mb-2">
             Sort By
           </label>
@@ -180,9 +193,9 @@ export default function PublicBrowsePage() {
       {/* Product Cards */}
       {loading && <p>Loading products...</p>}
 
-      {!loading && products.length > 0 && (
+      {!loading && filteredProducts.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {products.map((product) => (
+          {filteredProducts.map((product) => (
             <ProductCard
               key={product.id}
               product={product}
@@ -193,7 +206,7 @@ export default function PublicBrowsePage() {
         </div>
       )}
 
-      {!loading && !error && products.length === 0 && (
+      {!loading && !error && filteredProducts.length === 0 && (
         <div className="text-center py-16 bg-gray-50 border border-gray-200 rounded-lg">
           <div className="text-5xl mb-3">🌿</div>
           <p className="text-gray-600 text-lg">No products found</p>

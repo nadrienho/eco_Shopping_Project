@@ -30,29 +30,28 @@ export default function BrowseProductsPage() {
   const [filterCategory, setFilterCategory] = useState<string>("all");
   const [filterPrice, setFilterPrice] = useState<string>("all");
   const [sortBy, setSortBy] = useState<string>("newest");
+  const [minEcoScore, setMinEcoScore] = useState(0); // <-- Add this line
 
   const [savedProducts, setSavedProducts] = useState<number[]>([]);
   const [cartProducts, setCartProducts] = useState<number[]>([]);
 
   // Load initial saved products
   useEffect(() => {
-  const saved = localStorage.getItem("savedProducts");
-  console.log("RAW RESPONSE:", saved);
-  let parsed: Product[] = [];
-  if (saved && saved.trim().startsWith("[")) {
-    try {
-      const arr = JSON.parse(saved);
-      parsed = Array.isArray(arr) ? arr : [];
-    } catch (e) {
+    const saved = localStorage.getItem("savedProducts");
+    let parsed: Product[] = [];
+    if (saved && saved.trim().startsWith("[")) {
+      try {
+        const arr = JSON.parse(saved);
+        parsed = Array.isArray(arr) ? arr : [];
+      } catch (e) {
+        localStorage.removeItem("savedProducts");
+        parsed = [];
+      }
+    } else {
       localStorage.removeItem("savedProducts");
-      parsed = [];
     }
-  } else {
-    // If it's not a valid array, clear it
-    localStorage.removeItem("savedProducts");
-  }
-  setSavedProducts(parsed.map((p: Product) => p.id));
-}, []);
+    setSavedProducts(parsed.map((p: Product) => p.id));
+  }, []);
 
   useEffect(() => {
     fetchProducts();
@@ -63,7 +62,6 @@ export default function BrowseProductsPage() {
     try {
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/categories/`);
       const data = await res.json();
-      console.log("RAW RESPONSE:", data);
       setCategories(data);
     } catch (err) {
       console.error("Failed to fetch categories:", err);
@@ -87,7 +85,6 @@ export default function BrowseProductsPage() {
 
       const res = await fetch(url);
       const data = await res.json();
-      console.log("RAW RESPONSE:", data);
       const productsList = data.results || data;
       setProducts(Array.isArray(productsList) ? productsList : []);
     } catch (err) {
@@ -98,29 +95,27 @@ export default function BrowseProductsPage() {
   };
 
   const toggleSaveProduct = (product: Product) => {
-  const saved = localStorage.getItem("savedProducts");
-  console.log("RAW RESPONSE:", saved);
-  let savedList: Product[] = [];
+    const saved = localStorage.getItem("savedProducts");
+    let savedList: Product[] = [];
 
-  if (saved && saved.trim().startsWith("[")) {
-    try {
-      const parsed = JSON.parse(saved);
-      savedList = Array.isArray(parsed) ? parsed : [];
-    } catch (e) {
-      // Corrupted data, clear it
-      localStorage.removeItem("savedProducts");
-      savedList = [];
+    if (saved && saved.trim().startsWith("[")) {
+      try {
+        const parsed = JSON.parse(saved);
+        savedList = Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        localStorage.removeItem("savedProducts");
+        savedList = [];
+      }
     }
-  }
 
-  const exists = savedList.some((p) => p.id === product.id);
-  const updated = exists
-    ? savedList.filter((p) => p.id !== product.id)
-    : [...savedList, product];
+    const exists = savedList.some((p) => p.id === product.id);
+    const updated = exists
+      ? savedList.filter((p) => p.id !== product.id)
+      : [...savedList, product];
 
-  localStorage.setItem("savedProducts", JSON.stringify(updated));
-  setSavedProducts(updated.map((p) => p.id));
-};
+    localStorage.setItem("savedProducts", JSON.stringify(updated));
+    setSavedProducts(updated.map((p) => p.id));
+  };
 
   const toggleCart = async (productId: number) => {
     const isInCart = cartProducts.includes(productId);
@@ -148,6 +143,11 @@ export default function BrowseProductsPage() {
       console.error("Cart update error:", error);
     }
   };
+
+  // --- EcoScore Filtering ---
+  const filteredProducts = products.filter(
+    (product) => (product.eco_score ?? 0) >= minEcoScore
+  );
 
   return (
     <div className="space-y-6">
@@ -194,6 +194,25 @@ export default function BrowseProductsPage() {
           </select>
         </div>
 
+        {/* EcoScore Filter */}
+        <div className="flex-1">
+          <label htmlFor="ecoScore" className="block text-sm font-medium text-gray-700 mb-2">
+            Min EcoScore:
+          </label>
+          <select
+            id="ecoScore"
+            value={minEcoScore}
+            onChange={e => setMinEcoScore(Number(e.target.value))}
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-gray-700"
+          >
+            {[0, 20, 40, 60, 80].map(score => (
+              <option key={score} value={score}>
+                {score}+
+              </option>
+            ))}
+          </select>
+        </div>
+
         <div className="flex-1">
           <label className="block text-sm font-medium text-gray-700 mb-2">
             Sort By
@@ -211,9 +230,9 @@ export default function BrowseProductsPage() {
       </div>
 
       {/* Product Cards */}
-      {!loading && products.length > 0 && (
+      {!loading && filteredProducts.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {products.map((product) => (
+          {filteredProducts.map((product) => (
             <ProductCard
               key={product.id}
               product={product}
