@@ -7,13 +7,18 @@ import ProductCard from "@/components/ProductCard";
 interface Product {
   id: number;
   name: string;
-  description: string;
-  price: number;
+  description?: string | null;
+  price: string | number;
   vendor_name?: string;
   category_name?: string;
   eco_score?: number;
-  image: string;
+  average_rating?: number;
+  review_count?: number;
+  co2_saved?: number;
+  image?: string | null;
+  featured?: boolean;
 }
+
 
 interface Category {
   id: number;

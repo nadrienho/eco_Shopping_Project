@@ -155,7 +155,7 @@ export default function HomePage() {
             </Link>
           ) : (
             <Link
-              href="/register"
+              href="/browse"
               className="px-8 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition font-semibold text-lg"
             >
               Get Started

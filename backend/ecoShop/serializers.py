@@ -114,6 +114,7 @@ class UserMeSerializer(serializers.ModelSerializer):
 
 class OrderItemSerializer(serializers.ModelSerializer):
     product = serializers.IntegerField(source="product.id", read_only=True)
+    order_id = serializers.IntegerField(source="order.id", read_only=True)
     name = serializers.CharField(source="product.name", read_only=True)
     description = serializers.CharField(source="product.description", read_only=True)
     price = serializers.DecimalField(source="product.price", max_digits=10, decimal_places=2, read_only=True)
@@ -122,6 +123,7 @@ class OrderItemSerializer(serializers.ModelSerializer):
         model = OrderItem
         fields = [
             "id",
+            "order_id",
             "product",
             "name",
             "description",

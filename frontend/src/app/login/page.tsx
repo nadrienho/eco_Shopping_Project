@@ -1,11 +1,20 @@
+// frontend/src/app/login/page.tsx
 "use client";
 
-import { Suspense } from "react";
-import { signIn, useSession, getSession } from "next-auth/react"; // ← add getSession
+import { Suspense, useEffect, useState } from "react";
+import { signIn, useSession, getSession } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState, useEffect } from "react";
 import Link from "next/link";
-import { Home } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  Leaf,
+  Lock,
+  User,
+  ArrowRight,
+  Loader2,
+  Home,
+} from "lucide-react";
 
 function LoginContent() {
   const [mounted, setMounted] = useState(false);
@@ -23,56 +32,71 @@ function LoginContent() {
     setMounted(true);
   }, []);
 
-  // Handles redirect if user lands on /login already authenticated
   useEffect(() => {
     if (status === "authenticated" && session?.user?.role) {
       const roleRedirects: Record<string, string> = {
         customer: "/dashboard/customer",
         vendor: "/dashboard/vendor",
-        shop_admin: "/dashboard/shop_admin", // ✅ fixed key
+        shop_admin: "/dashboard/shop_admin",
       };
-      const redirectUrl =
-        roleRedirects[session.user.role] ?? "/dashboard/customer";
-      router.push(redirectUrl);
+
+      router.replace(
+        roleRedirects[session.user.role] ?? "/dashboard/customer"
+      );
     }
   }, [status, session, router]);
 
   useEffect(() => {
     const errorParam = searchParams.get("error");
-    if (errorParam) setError("Invalid credentials. Please try again.");
+
+    if (errorParam) {
+      setError("Invalid credentials. Please try again.");
+    }
   }, [searchParams]);
+
+  const redirectByRole = (role?: string | null) => {
+    const roleRedirects: Record<string, string> = {
+      customer: "/dashboard/customer",
+      vendor: "/dashboard/vendor",
+      shop_admin: "/dashboard/shop_admin",
+    };
+
+    return roleRedirects[role ?? "customer"] ?? "/dashboard/customer";
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
     setLoading(true);
     setError(null);
+
     try {
       const result = await signIn("credentials", {
         username,
         password,
         redirect: false,
       });
+
       if (result?.error) {
-        setError("Invalid username or password");
+        setError("Invalid username or password.");
         return;
       }
+
       const freshSession = await getSession();
       const role = freshSession?.user?.role;
-      // Store access token from NextAuth session if available
-      if (freshSession?.user?.access_token) {
-        localStorage.setItem("access", freshSession.user.access_token);
+
+      if (freshSession?.accessToken) {
+        localStorage.setItem("access", freshSession.accessToken as string);
       }
-      if (freshSession?.user?.refresh_token) {
-        localStorage.setItem("refresh", freshSession.user.refresh_token);
+
+      if (freshSession?.refreshToken) {
+        localStorage.setItem("refresh", freshSession.refreshToken as string);
       }
-      const roleRedirects: Record<string, string> = {
-        customer: "/dashboard/customer",
-        vendor: "/dashboard/vendor",
-        shop_admin: "/dashboard/shop_admin",
-      };
-      router.replace(roleRedirects[role ?? "customer"] ?? "/dashboard/customer");
+
+      router.replace(redirectByRole(role));
     } catch (err) {
-      setError("An error occurred. Please try again.");
+      console.error("Login error:", err);
+      setError("Something went wrong while signing you in. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -80,119 +104,248 @@ function LoginContent() {
 
   if (!mounted || status === "loading") {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin text-4xl mb-4 text-green-600">⏳</div>
-          <p className="text-gray-600 font-medium">Loading...</p>
+      <div className="min-h-screen bg-[#f7fbf8] flex items-center justify-center">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="h-9 w-9 animate-spin text-green-600" />
+          <p className="text-sm font-medium text-gray-600">Loading Eco-Shop...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-green-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          
-          <div className="flex items-center justify-center gap-2 mb-4">
-            <div className="w-12 h-12 bg-gradient-to-br from-green-600 to-green-500 rounded-lg flex items-center justify-center shadow-md">
-              <span className="text-white text-xl font-bold">♻️</span>
-            </div>
-            <Link href="/" className="text-3xl font-bold text-green-600 hover:underline transition">
-              Eco-Shop
-            </Link>
+    <main className="min-h-screen bg-[radial-gradient(circle_at_top_left,_#dcfce7,_transparent_30%),linear-gradient(135deg,_#f8fafc,_#ffffff,_#ecfdf5)]">
+      <div className="min-h-screen grid lg:grid-cols-2">
+        {/* Left Brand Panel */}
+        <section className="hidden lg:flex relative overflow-hidden bg-gradient-to-br from-green-700 via-green-600 to-emerald-500 text-white p-12">
+          <div className="absolute inset-0 opacity-20">
+            <div className="absolute -top-24 -left-24 h-72 w-72 rounded-full bg-white blur-3xl" />
+            <div className="absolute bottom-10 right-10 h-96 w-96 rounded-full bg-lime-300 blur-3xl" />
           </div>
-          <p className="text-gray-600">Sustainable shopping made simple</p>
-        </div>
 
-        <div className="bg-white rounded-2xl shadow-xl p-8 border border-gray-100">
-          <h2 className="text-2xl font-bold text-gray-900 mb-6">Welcome Back</h2>
-
-          {error && (
-            <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start gap-3">
-              <span className="text-red-600 text-lg">⚠️</span>
-              <div>
-                <p className="font-semibold text-red-900">Login Failed</p>
-                <p className="text-red-700 text-sm">{error}</p>
-              </div>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <div className="relative z-10 flex flex-col justify-between max-w-xl">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Username
-              </label>
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                disabled={loading}
-                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none transition disabled:bg-gray-50 text-gray-600"
-                placeholder="Your username"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Password
-              </label>
-              <div className="relative">
-                <input
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  disabled={loading}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none transition disabled:bg-gray-50 text-gray-600"
-                  placeholder="••••••••"
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-green-600 transition"
-                >
-                  {showPassword ? "👁️" : "👁️‍🗨️"}
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-3 bg-gradient-to-r from-green-600 to-green-500 text-white font-semibold rounded-lg hover:from-green-700 hover:shadow-lg transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed mt-4"
-            >
-              {loading ? (
-                <span className="flex items-center justify-center gap-2">
-                  <span className="animate-spin">⏳</span> Signing in...
+              <Link href="/" className="inline-flex items-center gap-3">
+                <div className="h-12 w-12 rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center border border-white/20">
+                  <Leaf className="h-7 w-7 text-white" />
+                </div>
+                <span className="text-3xl font-bold tracking-tight">
+                  Eco-Shop
                 </span>
-              ) : (
-                "Sign In"
-              )}
-            </button>
-          </form>
+              </Link>
+            </div>
 
-          <p className="mt-2 text-sm text-center">
-            <a href="/reset-password" className="text-green-600 hover:underline">
-              Forgot password?
-            </a>
-          </p>
+            <div>
+              <div className="inline-flex items-center rounded-full bg-white/15 border border-white/20 px-4 py-2 text-sm font-semibold mb-6">
+                Sustainable shopping starts here
+              </div>
 
-          <div className="mt-8 pt-6 border-t border-gray-100 text-center text-sm text-gray-600">
-            <p>
-              Don&apos;t have an account?{" "}
+              <h1 className="text-5xl font-bold leading-tight mb-6">
+                Sign in to track your greener choices.
+              </h1>
+
+              <p className="text-lg text-green-50 leading-8">
+                Access your dashboard, review eco-friendly products, manage
+                orders, and see your environmental impact in one clean space.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-3 gap-4">
+              <div className="rounded-2xl bg-white/15 border border-white/20 p-4 backdrop-blur">
+                <p className="text-2xl font-bold">CO₂</p>
+                <p className="text-sm text-green-50">Impact tracking</p>
+              </div>
+
+              <div className="rounded-2xl bg-white/15 border border-white/20 p-4 backdrop-blur">
+                <p className="text-2xl font-bold">5★</p>
+                <p className="text-sm text-green-50">Product reviews</p>
+              </div>
+
+              <div className="rounded-2xl bg-white/15 border border-white/20 p-4 backdrop-blur">
+                <p className="text-2xl font-bold">Eco</p>
+                <p className="text-sm text-green-50">Verified products</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Right Login Panel */}
+        <section className="flex items-center justify-center px-4 py-10 sm:px-6 lg:px-12">
+          <div className="w-full max-w-md">
+            {/* Mobile Brand */}
+            <div className="lg:hidden text-center mb-8">
+              <Link href="/" className="inline-flex items-center gap-3">
+                <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-green-600 to-emerald-500 flex items-center justify-center shadow-md">
+                  <Leaf className="h-7 w-7 text-white" />
+                </div>
+                <span className="text-3xl font-bold text-green-600">
+                  Eco-Shop
+                </span>
+              </Link>
+              <p className="mt-3 text-gray-600">
+                Sustainable shopping made simple
+              </p>
+            </div>
+
+            <div className="mb-6 flex justify-between items-center">
+              <Link
+                href="/"
+                className="inline-flex items-center gap-2 text-sm font-semibold text-gray-600 hover:text-green-600 transition"
+              >
+                <Home size={17} />
+                Back home
+              </Link>
+
               <Link
                 href="/register"
-                className="font-semibold text-green-600 hover:text-green-700 hover:underline transition"
+                className="text-sm font-semibold text-green-600 hover:text-green-700 hover:underline"
               >
-                Sign up
+                Create account
               </Link>
+            </div>
+
+            <div className="rounded-3xl bg-white/90 backdrop-blur border border-gray-100 shadow-2xl shadow-green-900/5 p-8">
+              <div className="mb-8">
+                <p className="text-sm font-semibold text-green-600 mb-2">
+                  Welcome back
+                </p>
+                <h2 className="text-3xl font-bold text-gray-950">
+                  Sign in to your account
+                </h2>
+                <p className="text-gray-600 mt-2">
+                  Enter your details to continue to your dashboard.
+                </p>
+              </div>
+
+              {error && (
+                <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-4">
+                  <div className="flex gap-3">
+                    <div className="h-9 w-9 rounded-full bg-red-100 flex items-center justify-center flex-shrink-0">
+                      <span className="text-red-600 text-lg">!</span>
+                    </div>
+                    <div>
+                      <p className="font-semibold text-red-900">
+                        Login failed
+                      </p>
+                      <p className="text-sm text-red-700 mt-1">{error}</p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <form onSubmit={handleSubmit} className="space-y-5">
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Username
+                  </label>
+
+                  <div className="relative">
+                    <User
+                      size={19}
+                      className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
+                    />
+
+                    <input
+                      type="text"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      disabled={loading}
+                      className="w-full rounded-2xl border border-gray-200 bg-gray-50/80 px-4 py-3.5 pl-12 text-gray-900 outline-none transition focus:border-green-500 focus:bg-white focus:ring-4 focus:ring-green-100 disabled:cursor-not-allowed disabled:opacity-60"
+                      placeholder="Enter your username"
+                      autoComplete="username"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="block text-sm font-semibold text-gray-700">
+                      Password
+                    </label>
+
+                    <Link
+                      href="/reset-password"
+                      className="text-sm font-semibold text-green-600 hover:text-green-700 hover:underline"
+                    >
+                      Forgot password?
+                    </Link>
+                  </div>
+
+                  <div className="relative">
+                    <Lock
+                      size={19}
+                      className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
+                    />
+
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      disabled={loading}
+                      className="w-full rounded-2xl border border-gray-200 bg-gray-50/80 px-4 py-3.5 pl-12 pr-12 text-gray-900 outline-none transition focus:border-green-500 focus:bg-white focus:ring-4 focus:ring-green-100 disabled:cursor-not-allowed disabled:opacity-60"
+                      placeholder="Enter your password"
+                      autoComplete="current-password"
+                      required
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      disabled={loading}
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-green-600 transition disabled:cursor-not-allowed"
+                      aria-label={
+                        showPassword ? "Hide password" : "Show password"
+                      }
+                    >
+                      {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="group w-full rounded-2xl bg-gradient-to-r from-green-600 to-emerald-500 px-5 py-3.5 text-white font-bold shadow-lg shadow-green-600/20 transition hover:from-green-700 hover:to-emerald-600 hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {loading ? (
+                    <span className="flex items-center justify-center gap-2">
+                      <Loader2 size={20} className="animate-spin" />
+                      Signing in...
+                    </span>
+                  ) : (
+                    <span className="flex items-center justify-center gap-2">
+                      Sign in
+                      <ArrowRight
+                        size={20}
+                        className="transition group-hover:translate-x-1"
+                      />
+                    </span>
+                  )}
+                </button>
+              </form>
+
+              <div className="mt-8 pt-6 border-t border-gray-100 text-center">
+                <p className="text-sm text-gray-600">
+                  Don&apos;t have an account?{" "}
+                  <Link
+                    href="/register"
+                    className="font-bold text-green-600 hover:text-green-700 hover:underline"
+                  >
+                    Sign up for free
+                  </Link>
+                </p>
+              </div>
+            </div>
+
+            <p className="text-center text-xs text-gray-500 mt-6">
+              By signing in, you agree to use Eco-Shop responsibly and support
+              more transparent sustainable shopping.
             </p>
           </div>
-        </div>
+        </section>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -200,8 +353,8 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-          <div className="animate-spin text-4xl text-green-600">⏳</div>
+        <div className="min-h-screen bg-[#f7fbf8] flex items-center justify-center">
+          <Loader2 className="h-10 w-10 animate-spin text-green-600" />
         </div>
       }
     >
