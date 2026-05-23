@@ -7,10 +7,12 @@ import { useSession } from "next-auth/react";
 type Product = {
   id: number;
   name: string;
-  category: { name: string };
-  vendor: string;
-  price: string;
+  category?: { name: string };
+  vendor?: string;
+  vendor_name?: string;
+  price: string | number;
   status: string;
+  image?: string | null;
 };
 
 const FILTER_OPTIONS = [
@@ -20,115 +22,221 @@ const FILTER_OPTIONS = [
   { label: "Rejected Products", value: "rejected" },
 ];
 
-function getStatusColor(status: string) {
+function getStatusStyles(status: string) {
   switch (status) {
     case "verified":
-      return "bg-green-100 text-green-800";
+      return "bg-green-100 text-green-700 border-green-200";
     case "pending":
-      return "bg-yellow-100 text-yellow-800";
+      return "bg-yellow-100 text-yellow-700 border-yellow-200";
     case "rejected":
-      return "bg-red-100 text-red-800";
+      return "bg-red-100 text-red-700 border-red-200";
     default:
-      return "bg-gray-100 text-gray-800";
+      return "bg-gray-100 text-gray-700 border-gray-200";
   }
 }
 
-export default function ShopAdminPendingProducts() {
+function formatStatus(status: string) {
+  if (!status) return "Unknown";
+  return status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+export default function ShopAdminProductsPage() {
   const { data: session, status } = useSession();
   const token = session?.accessToken;
+  const router = useRouter();
+
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("all");
-  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchProducts = async () => {
+    if (!token) return;
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      let url = `${process.env.NEXT_PUBLIC_API_URL}/api/shop_admin/products/`;
+
+      if (filter === "verified") url += "?status=verified";
+      else if (filter === "pending") url += "?status=pending";
+      else if (filter === "rejected") url += "?status=rejected";
+
+      const res = await fetch(url, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+      });
+
+      if (!res.ok) {
+        throw new Error("Failed to load products.");
+      }
+
+      const data = await res.json();
+      const normalizedData = Array.isArray(data)
+        ? data
+        : data.products || data.results || [];
+
+      setProducts(normalizedData);
+    } catch (error) {
+      console.error("Product fetch error:", error);
+      setProducts([]);
+      setError("Could not load products.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    if (status !== "authenticated" || !token) return;
-    setLoading(true);
+    if (status === "authenticated") {
+      fetchProducts();
+    }
 
-    let url = `${process.env.NEXT_PUBLIC_API_URL}/api/shop_admin/products/`;
-    if (filter === "verified") url += "?status=verified";
-    else if (filter === "pending") url += "?status=pending";
-    else if (filter === "rejected") url += "?status=rejected";
+    if (status === "unauthenticated") {
+      setLoading(false);
+      setError("You must be logged in as a shop admin.");
+    }
+  }, [status, filter, token]);
 
-    fetch(url, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    })
-      .then((res) => res.json())
-      .then((data) => {
-        setProducts(Array.isArray(data) ? data : data.products || []);
-        setLoading(false);
-      });
-  }, [status, token, filter]);
+  const pendingCount = products.filter((product) => product.status === "pending").length;
+  const verifiedCount = products.filter((product) => product.status === "verified").length;
+  const rejectedCount = products.filter((product) => product.status === "rejected").length;
 
-  if (status === "loading") return <p>Loading...</p>;
+  if (status === "loading" || loading) {
+    return (
+      <div className="space-y-8">
+        <div className="bg-gradient-to-r from-green-600 to-green-500 rounded-lg p-8 text-white shadow-lg">
+          <h1 className="text-4xl font-bold mb-2">Product Management</h1>
+          <p className="text-green-100">Loading product submissions...</p>
+        </div>
+
+        <div className="bg-white border border-green-200 rounded-lg shadow p-6">
+          <div className="animate-pulse space-y-4">
+            <div className="h-8 bg-gray-200 rounded w-1/3" />
+            <div className="h-12 bg-gray-200 rounded" />
+            <div className="h-12 bg-gray-200 rounded" />
+            <div className="h-12 bg-gray-200 rounded" />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="max-w-4xl mx-auto mt-10 px-4">
+    <div className="space-y-8">
       <div className="bg-gradient-to-r from-green-600 to-green-500 rounded-lg p-8 text-white shadow-lg">
         <h1 className="text-4xl font-bold mb-2">Product Management</h1>
-        <p className="text-green-100">View and manage all products.</p>
-      </div>
-      <div className="flex items-center justify-between mb-6 text-gray-700">
-        <select
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          className="border rounded px-3 py-2"
-        >
-          {FILTER_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-      </div>
-      {loading ? (
-        <p>Loading...</p>
-      ) : products.length === 0 ? (
-        <p>No products found.</p>
-      ) : (
-        <div className="bg-gray-300 p-6 rounded-lg border border-gray-300 shadow">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-gray-300">
-                <th className="border-b py-3 px-4 text-black font-semibold">Name</th>
-                <th className="border-b py-3 px-4 text-black font-semibold">Category</th>
-                <th className="border-b py-3 px-4 text-black font-semibold">Vendor</th>
-                <th className="border-b py-3 px-4 text-black font-semibold">Price</th>
-                <th className="border-b py-3 px-4 text-black font-semibold">Status</th>
-                <th className="border-b py-3 px-4 text-black font-semibold">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {products.map((product, index) => (
-                <tr
-                  key={product.id}
-                  className={`${index % 2 === 0 ? "bg-gray-50" : "bg-gray-100"} hover:bg-gray-200`}
-                >
-                  <td className="border-b py-2 px-4 text-gray-800">{product.name}</td>
-                  <td className="border-b py-2 px-4 text-gray-800">{product.category?.name}</td>
-                  <td className="border-b py-2 px-4 text-gray-800">{product.vendor}</td>
-                  <td className="border-b py-2 px-4 text-gray-800">£{product.price}</td>
-                  <td className="border-b py-2 px-4">
-                    <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase ${getStatusColor(product.status)}`}>
-                      {product.status}
-                    </span>
-                  </td>
-                  <td className="border-b py-3 px-4">
-                    <button
-                      onClick={() => router.push(`/dashboard/shop_admin/products/review?id=${product.id}`)}
-                      className={`px-4 py-2 rounded bg-blue-500 text-white hover:bg-blue-600`}
-                    >
-                      Review
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <p className="text-green-100">
+          Review, approve, and monitor products submitted by vendors.
+        </p>
+
+        <div className="mt-5 flex flex-wrap gap-3">
+          <div className="inline-flex items-center rounded-full bg-white/20 px-4 py-2 text-sm font-semibold">
+            {products.length} products shown
+          </div>
+
+          <div className="inline-flex items-center rounded-full bg-white/20 px-4 py-2 text-sm font-semibold">
+            {pendingCount} pending
+          </div>
+
+          <div className="inline-flex items-center rounded-full bg-white/20 px-4 py-2 text-sm font-semibold">
+            {verifiedCount} verified
+          </div>
+
+          <div className="inline-flex items-center rounded-full bg-white/20 px-4 py-2 text-sm font-semibold">
+            {rejectedCount} rejected
+          </div>
         </div>
-      )}
+      </div>
+
+      <div className="bg-white border border-green-200 rounded-lg shadow p-6">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
+          <div>
+            <h2 className="text-2xl font-bold text-gray-900">
+              Product Submissions
+            </h2>
+            <p className="text-gray-600 mt-1">
+              Filter products by status and review pending submissions.
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3">
+            <select
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              className="rounded-lg border border-gray-300 px-3 py-2 text-gray-700 focus:outline-none focus:ring-2 focus:ring-green-500"
+            >
+              {FILTER_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+
+            <button
+              onClick={fetchProducts}
+              className="px-5 py-2.5 rounded-lg text-green-700 bg-green-50 border border-green-200 font-semibold hover:bg-green-100 transition"
+            >
+              Refresh
+            </button>
+          </div>
+        </div>
+
+         {error ? (
+          <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg p-6 text-center font-semibold">
+            {error}
+          </div>
+        ) : products.length === 0 ? (
+          <div className="text-center text-gray-500 py-12">
+            No products found for this filter.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-gray-200">
+              <thead>
+                <tr>
+                  <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Image</th>
+                  <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Name</th>
+                  <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Category</th>
+                  <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Vendor</th>
+                  <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Price</th>
+                  <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {products.map((product) => (
+                  <tr key={product.id} className="hover:bg-gray-50">
+                    <td className="px-4 py-2">
+                      {product.image ? (
+                        <img
+                          src={product.image}
+                          alt={product.name}
+                          className="w-16 h-16 object-cover rounded"
+                        />
+                      ) : (
+                        <div className="w-16 h-16 bg-gray-200 rounded flex items-center justify-center text-gray-400">
+                          No Image
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-2 font-semibold text-gray-700">{product.name}</td>
+                    <td className="px-4 py-2 text-gray-700">{product.category?.name || "-"}</td>
+                    <td className="px-4 py-2 text-gray-700">{product.vendor_name || product.vendor || "-"}</td>
+                    <td className="px-4 py-2 text-gray-700">£{product.price}</td>
+                    <td className="px-4 py-2">
+                      <span className={`px-3 py-1 rounded-full border text-xs font-semibold ${getStatusStyles(product.status)}`}>
+                        {formatStatus(product.status)}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

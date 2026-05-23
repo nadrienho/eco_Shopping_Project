@@ -275,7 +275,7 @@ function RegisterContent() {
       </header>
 
       {/* ── Two-column layout ── */}
-      <div className="relative z-10 max-w-7xl mx-auto px-6 pb-16 lg:grid lg:grid-cols-[1fr_480px] lg:gap-16 lg:items-start">
+      <div className="relative z-10 max-w-7xl mx-auto px-6 pb-16 lg:grid lg:grid-cols-[1fr_480px] lg:gap-16 lg:items-start bg-green-200 rounded-3xl shadow-xl shadow-gray-200/60 border border-gray-100">
 
         {/* Left: brand copy — sticks while scrolling on desktop */}
         <aside className="hidden lg:flex flex-col justify-start pt-12 sticky top-8">

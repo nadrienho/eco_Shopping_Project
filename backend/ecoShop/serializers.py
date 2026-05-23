@@ -174,12 +174,20 @@ class CategorySerializer(serializers.ModelSerializer):
 class OrderItemDetailSerializer(serializers.ModelSerializer):
     product = serializers.PrimaryKeyRelatedField(read_only=True)
     order_id = serializers.IntegerField(source="order.id", read_only=True)
-    name = serializers.CharField(source='product.name')
-    description = serializers.CharField(source='product.description')
-    image = serializers.ImageField(source='product.image', allow_null=True)
+    name = serializers.CharField(source='product.name', read_only=True)
+    description = serializers.CharField(source='product.description', read_only=True)
+    price = serializers.DecimalField(source='product.price', max_digits=10, decimal_places=2, read_only=True)
+    image = serializers.SerializerMethodField()
+
     class Meta:
         model = OrderItem
         fields = ['id', 'order_id', 'name', 'description', 'price', 'quantity', 'image', 'product', 'status']
+
+    def get_image(self, obj):
+        request = self.context.get('request')
+        if obj.product and obj.product.image:
+            return request.build_absolute_uri(obj.product.image.url) if request else obj.product.image.url
+        return None
 
 class OrderDetailSerializer(serializers.ModelSerializer):
     items = OrderItemDetailSerializer(many=True, read_only=True)

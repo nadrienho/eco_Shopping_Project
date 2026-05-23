@@ -1,14 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import ProductCard from "@/components/ProductCard";
-
+import { useRouter } from "next/navigation";
 interface Product {
   id: number;
   name: string;
   description?: string | null;
-  price: string | number;
+  price: number;
   vendor_name?: string;
   category_name?: string;
   eco_score?: number;
@@ -26,31 +25,47 @@ interface Category {
 
 export default function PublicBrowsePage() {
   const router = useRouter();
+
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [minEcoScore, setMinEcoScore] = useState(0);
 
   // Filters
   const [filterCategory, setFilterCategory] = useState<string>("all");
   const [filterPrice, setFilterPrice] = useState<string>("all");
   const [sortBy, setSortBy] = useState<string>("newest");
+  const [minEcoScore, setMinEcoScore] = useState(0);
 
   // Local-only states
   const [savedProducts, setSavedProducts] = useState<number[]>([]);
 
+  const requireLogin = () => {
+    router.push("/login");
+  };
+
+  // Load saved products from localStorage
   useEffect(() => {
     const saved = localStorage.getItem("savedProducts");
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      setSavedProducts(parsed.map((p: Product) => p.id));
+    let parsed: Product[] = [];
+    if (saved && saved.trim().startsWith("[")) {
+      try {
+        const arr = JSON.parse(saved);
+        parsed = Array.isArray(arr) ? arr : [];
+      } catch (e) {
+        localStorage.removeItem("savedProducts");
+        parsed = [];
+      }
+    } else {
+      localStorage.removeItem("savedProducts");
     }
+    setSavedProducts(parsed.map((p: Product) => p.id));
   }, []);
 
   useEffect(() => {
     fetchProducts();
     fetchCategories();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filterCategory, filterPrice, sortBy]);
 
   const fetchCategories = async () => {
@@ -79,12 +94,10 @@ export default function PublicBrowsePage() {
       if (params.toString()) url += `?${params.toString()}`;
 
       const res = await fetch(url);
-      if (!res.ok) throw new Error("Failed to fetch products");
       const data = await res.json();
       const productsList = data.results || data;
       setProducts(Array.isArray(productsList) ? productsList : []);
     } catch (err) {
-      console.error(err);
       setError("Failed to load products");
     } finally {
       setLoading(false);
@@ -92,39 +105,47 @@ export default function PublicBrowsePage() {
   };
 
   const toggleSaveProduct = (product: Product) => {
-    const token = localStorage.getItem("access_token");
-    if (!token) {
-      router.push("/login");
-      return;
-    }
     const saved = localStorage.getItem("savedProducts");
-    const savedList: Product[] = saved ? JSON.parse(saved) : [];
+    let savedList: Product[] = [];
+
+    if (saved && saved.trim().startsWith("[")) {
+      try {
+        const parsed = JSON.parse(saved);
+        savedList = Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        localStorage.removeItem("savedProducts");
+        savedList = [];
+      }
+    }
+
     const exists = savedList.some((p) => p.id === product.id);
     const updated = exists
       ? savedList.filter((p) => p.id !== product.id)
       : [...savedList, product];
+
     localStorage.setItem("savedProducts", JSON.stringify(updated));
     setSavedProducts(updated.map((p) => p.id));
   };
 
-  // --- Sustainability Score Filtering ---
+  // --- EcoScore Filtering ---
   const filteredProducts = products.filter(
     (product) => (product.eco_score ?? 0) >= minEcoScore
   );
 
   return (
-    <div className="space-y-6 bg-gray-100 min-h-screen p-6">
-      {/* Header */}
+    <div className="space-y-6 bg-gray-50 min-h-screen p-6">
       <div className="bg-gradient-to-r from-green-600 to-green-500 rounded-lg p-8 text-white shadow-lg text-center">
-        <h1 className="text-3xl font-bold">Explore Eco-Friendly Products</h1>
-        <p className="text-green-100 mt-2">Shop sustainably, make a difference</p>
+        <h1 className="text-3xl font-bold">Browse Eco-Friendly Products</h1>
+        <p className="text-green-100 mt-2">
+          Discover sustainable products with transparent eco-scores
+        </p>
       </div>
 
       {/* Filters */}
       <div className="bg-white p-4 rounded-lg border border-gray-200 shadow flex flex-col md:flex-row gap-4">
         <div className="flex-1">
           <label className="block text-sm font-medium text-gray-700 mb-2">
-            Category
+            Filter by Category
           </label>
           <select
             value={filterCategory}
@@ -142,7 +163,7 @@ export default function PublicBrowsePage() {
 
         <div className="flex-1">
           <label className="block text-sm font-medium text-gray-700 mb-2">
-            Price Limit
+            Filter by Price
           </label>
           <select
             value={filterPrice}
@@ -156,6 +177,7 @@ export default function PublicBrowsePage() {
           </select>
         </div>
 
+        {/* EcoScore Filter */}
         <div className="flex-1">
           <label htmlFor="ecoScore" className="block text-sm font-medium text-gray-700 mb-2">
             Min EcoScore:
@@ -191,8 +213,6 @@ export default function PublicBrowsePage() {
       </div>
 
       {/* Product Cards */}
-      {loading && <p>Loading products...</p>}
-
       {!loading && filteredProducts.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredProducts.map((product) => (
@@ -200,9 +220,17 @@ export default function PublicBrowsePage() {
               key={product.id}
               product={product}
               isSaved={savedProducts.includes(product.id)}
-              onToggleSave={() => toggleSaveProduct(product)}
+              onToggleSave={requireLogin}
             />
           ))}
+        </div>
+      )}
+
+      {loading && <p>Loading products...</p>}
+
+      {error && (
+        <div className="p-4 bg-red-50 border border-red-200 rounded-lg">
+          <p className="text-red-700 font-semibold">⚠️ {error}</p>
         </div>
       )}
 
@@ -213,12 +241,6 @@ export default function PublicBrowsePage() {
           <p className="text-gray-500 text-sm mt-2">
             Try adjusting your filters
           </p>
-        </div>
-      )}
-
-      {error && (
-        <div className="p-4 bg-red-50 border border-red-200 rounded-lg">
-          <p className="text-red-700 font-semibold">⚠️ {error}</p>
         </div>
       )}
     </div>
