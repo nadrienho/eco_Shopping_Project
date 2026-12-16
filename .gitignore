@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# Secrets and local data
+.env
+*.env
+db.sqlite3
+
+# Build output
+staticfiles/
+.next/
