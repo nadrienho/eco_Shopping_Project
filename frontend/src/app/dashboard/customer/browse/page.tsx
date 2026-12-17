@@ -17,6 +17,7 @@ interface Product {
   co2_saved?: number;
   image?: string | null;
   featured?: boolean;
+  eco_score_explanation?: string | null;
 }
 
 interface Category {

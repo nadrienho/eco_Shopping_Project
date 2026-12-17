@@ -14,6 +14,7 @@ interface Product {
   average_rating?: number;
   review_count?: number;
   co2_saved?: number;
+  eco_score_explanation?: string | null;
 }
 
 function FeaturedProductCard({
@@ -178,8 +179,12 @@ export default function HomePage() {
       <header className="sticky top-0 z-50 border-b border-white/20 bg-white/80 backdrop-blur-xl">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center">
           <Link href="/" className="flex items-center gap-3">
-            <div className="w-11 h-11 bg-gradient-to-br from-green-600 to-emerald-500 rounded-2xl flex items-center justify-center shadow-md">
-              <span className="text-white text-xl font-bold">♻️</span>
+            <div className="w-11 h-11 bg-gradient-to-br from-green-600 to-emerald-500 rounded-2xl flex items-center justify-center shadow-md overflow-hidden">
+              <img
+                src="/logo.jpeg"
+                alt="Eco-Shop Logo"
+                className="w-9 h-9 object-contain"
+              />
             </div>
 
             <span className="text-2xl font-extrabold text-green-700 tracking-tight">

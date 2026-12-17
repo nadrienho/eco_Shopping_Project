@@ -243,8 +243,12 @@ function RegisterContent() {
       {/* ── Top bar ── */}
       <header className="relative z-10 flex items-center justify-between px-8 py-6 max-w-7xl mx-auto">
         <Link href="/" className="inline-flex items-center gap-2.5 group">
-          <div className="h-9 w-9 rounded-xl bg-green-600 flex items-center justify-center shadow-sm shadow-green-600/20 group-hover:bg-green-700 transition-colors">
-            <LeafMark className="h-5 w-5 text-white" />
+          <div className="w-11 h-11 bg-gradient-to-br from-green-600 to-emerald-500 rounded-2xl flex items-center justify-center shadow-md overflow-hidden">
+              <img
+                src="/logo.jpeg"
+                alt="Eco-Shop Logo"
+                className="w-9 h-9 object-contain"
+              />
           </div>
           <span
             className="text-lg font-bold text-gray-800"

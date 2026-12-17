@@ -17,6 +17,7 @@ interface Product {
   image: string;
   reviews?: Review[];
   average_rating?: number;
+  eco_score_explanation?: string | null;
 }
 
 interface Review {
@@ -134,7 +135,7 @@ export default function ProductDetailsPage() {
 
             <p className="text-gray-700 mb-6">{product.description}</p>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               {product.eco_score !== undefined && (
                 <span
                   className={`text-sm font-semibold px-3 py-1 rounded ${getEcoColor(
@@ -144,10 +145,32 @@ export default function ProductDetailsPage() {
                   Eco Score: {product.eco_score}/100
                 </span>
               )}
+
               <span className="text-2xl font-bold text-green-700">
-                £{product.price}
+                £{Number(product.price).toFixed(2)}
               </span>
             </div>
+
+            {product.eco_score_explanation && (
+              <div className="mt-6 rounded-lg border border-green-200 bg-green-50 p-5">
+                <div className="flex items-start gap-3">
+                  <div className="h-10 w-10 rounded-full bg-green-600 text-white flex items-center justify-center flex-shrink-0">
+                    🌿
+                  </div>
+
+                  <div>
+                    <h2 className="text-lg font-bold text-green-900">
+                      Why this EcoScore?
+                    </h2>
+
+                    <p className="mt-2 text-sm leading-6 text-green-800">
+                      {product.eco_score_explanation}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
 
             
             {/* Buttons */}
@@ -180,6 +203,7 @@ export default function ProductDetailsPage() {
         </div>
         
       </div>
+      
       <div className="mt-8 border-t pt-6 hover:shadow-lg transition-shadow rounded-lg p-4 bg-gray-50 w-full">
               <h2 className="text-xl font-bold mb-4 text-green-600">Reviews</h2>
               {product.average_rating !== undefined && (

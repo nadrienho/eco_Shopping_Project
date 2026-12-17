@@ -126,8 +126,12 @@ function LoginContent() {
           <div className="relative z-10 flex flex-col justify-between max-w-xl">
             <div>
               <Link href="/" className="inline-flex items-center gap-3">
-                <div className="h-12 w-12 rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center border border-white/20">
-                  <Leaf className="h-7 w-7 text-white" />
+                <div className="w-11 h-11 bg-gradient-to-br from-green-600 to-emerald-500 rounded-2xl flex items-center justify-center shadow-md overflow-hidden">
+                  <img
+                    src="/logo.jpeg"
+                    alt="Eco-Shop Logo"
+                    className="w-9 h-9 object-contain"
+                  />
                 </div>
                 <span className="text-3xl font-bold tracking-tight">
                   Eco-Shop
@@ -264,12 +268,7 @@ function LoginContent() {
                       Password
                     </label>
 
-                    <Link
-                      href="/reset-password"
-                      className="text-sm font-semibold text-green-600 hover:text-green-700 hover:underline"
-                    >
-                      Forgot password?
-                    </Link>
+                    
                   </div>
 
                   <div className="relative">
@@ -288,6 +287,12 @@ function LoginContent() {
                       autoComplete="current-password"
                       required
                     />
+                    <Link
+                      href="/reset-password"
+                      className="text-sm font-semibold text-green-600 hover:text-green-700 hover:underline "
+                    >
+                      Forgot password?
+                    </Link>
 
                     <button
                       type="button"

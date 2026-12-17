@@ -93,8 +93,12 @@ export default function DashboardHeader({
         </button>
 
         {/* Brand / Title */}
-        <div className="hidden sm:block">
-          <h1 className="text-lg font-bold text-green-600">EcoShop</h1>
+        <div className="w-11 h-11 bg-gradient-to-br from-green-600 to-emerald-500 rounded-2xl flex items-center justify-center shadow-md overflow-hidden">
+          <img
+            src="/logo.jpeg"
+            alt="Eco-Shop Logo"
+            className="w-9 h-9 object-contain"
+          />
         </div>
 
         {/* Search */}

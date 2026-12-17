@@ -49,6 +49,7 @@ export default function ShopAdminProductsPage() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("all");
   const [error, setError] = useState<string | null>(null);
+  const [processingIds, setProcessingIds] = useState<number[]>([]);
 
   const fetchProducts = async () => {
     if (!token) return;
@@ -103,6 +104,61 @@ export default function ShopAdminProductsPage() {
   const pendingCount = products.filter((product) => product.status === "pending").length;
   const verifiedCount = products.filter((product) => product.status === "verified").length;
   const rejectedCount = products.filter((product) => product.status === "rejected").length;
+
+  const startProcessing = (id: number) => setProcessingIds((p) => Array.from(new Set([...p, id])));
+  const stopProcessing = (id: number) => setProcessingIds((p) => p.filter((x) => x !== id));
+  const isProcessing = (id: number) => processingIds.includes(id);
+
+  // Attempt to set product status to "rejected"
+  const handleRemove = async (productId: number) => {
+    if (!token) {
+      setError("Not authenticated");
+      return;
+    }
+
+    if (!confirm("Remove this product from the website? This will mark it as Rejected.")) {
+      return;
+    }
+
+    startProcessing(productId);
+    setError(null);
+
+    try {
+      // Try PATCH to the admin product endpoint. Adjust URL if your backend uses a different route.
+      const url = `${process.env.NEXT_PUBLIC_API_URL}/api/shop_admin/products/${productId}/`;
+      const res = await fetch(url, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ status: "rejected" }),
+      });
+
+      if (!res.ok) {
+        // If PATCH isn't available, try a reject-specific endpoint (common patterns)
+        const altUrl = `${process.env.NEXT_PUBLIC_API_URL}/api/shop-admin/pending-products/${productId}/reject/`;
+        const altRes = await fetch(altUrl, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+        });
+        if (!altRes.ok) throw new Error("Failed to reject product.");
+      }
+
+      // Optimistically update local state
+      setProducts((prev) =>
+        prev.map((p) => (p.id === productId ? { ...p, status: "rejected" } : p))
+      );
+    } catch (err) {
+      console.error("Failed to remove product:", err);
+      setError("Could not remove product. See console for details.");
+    } finally {
+      stopProcessing(productId);
+    }
+  };
 
   if (status === "loading" || loading) {
     return (
@@ -203,6 +259,7 @@ export default function ShopAdminProductsPage() {
                   <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Vendor</th>
                   <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Price</th>
                   <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
+                  <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -229,6 +286,28 @@ export default function ShopAdminProductsPage() {
                       <span className={`px-3 py-1 rounded-full border text-xs font-semibold ${getStatusStyles(product.status)}`}>
                         {formatStatus(product.status)}
                       </span>
+                    </td>
+                    <td className="px-4 py-2 flex items-center gap-2">
+                      {product.status === "pending" && (
+                        <button
+                          className="px-4 py-1 bg-blue-600 text-white rounded hover:bg-blue-700"
+                          onClick={() => router.push(`/dashboard/shop_admin/products/review?id=${product.id}`)}
+                        >
+                          Review
+                        </button>
+                      )}
+
+                      <button
+                        className={`px-3 py-1 rounded text-sm font-semibold border ${
+                          product.status === "rejected"
+                            ? "bg-gray-100 text-gray-500 border-gray-200"
+                            : "bg-red-600 text-white border-red-700 hover:bg-red-700"
+                        }`}
+                        onClick={() => handleRemove(product.id)}
+                        disabled={isProcessing(product.id) || product.status === "rejected"}
+                      >
+                        {isProcessing(product.id) ? "Removing..." : product.status === "rejected" ? "Removed" : "Remove"}
+                      </button>
                     </td>
                   </tr>
                 ))}

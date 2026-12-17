@@ -66,28 +66,54 @@ class ReviewSerializer(serializers.ModelSerializer):
         return Review.objects.create(user=user, **validated_data)
 
 class ProductSerializer(serializers.ModelSerializer):
-    # This nested serializer shows the full category info instead of just an ID
     category = CategorySerializer(read_only=True)
     vendor_name = serializers.CharField(source="vendor.username", read_only=True)
     average_rating = serializers.SerializerMethodField()
     reviews = ReviewSerializer(many=True, read_only=True)
     review_count = serializers.SerializerMethodField()
+    eco_score = serializers.SerializerMethodField()
 
     class Meta:
         model = Product
         fields = [
-            'id', 'name', 'description', 'price', 'stock', 'category', 'vendor',
-            'created_at', 'weight', 'material_type', 'transport_distance', 'transport_mode',
-            'energy_usage', 'grid_intensity', 'co2_saved', 'status', 'co2_baseline', 'actual_co2', 'eco_score', 'image', 'vendor_name', 'average_rating', 'review_count',
-            'reviews', 'featured',
-
+            "id",
+            "name",
+            "description",
+            "price",
+            "stock",
+            "category",
+            "vendor",
+            "created_at",
+            "weight",
+            "material_type",
+            "transport_distance",
+            "transport_mode",
+            "energy_usage",
+            "grid_intensity",
+            "co2_saved",
+            "status",
+            "co2_baseline",
+            "actual_co2",
+            "eco_score",
+            "eco_score_explanation",
+            "image",
+            "vendor_name",
+            "average_rating",
+            "review_count",
+            "reviews",
+            "featured",
+            "greenwashing_score",
+            "greenwashing_flags",
+            "greenwashing_explanation",
         ]
 
     def get_eco_score(self, obj):
-        return obj.eco_score  # Assuming `eco_score` is a property in the Product model
+        return obj.eco_score
+
     def get_average_rating(self, obj):
         average = obj.reviews.aggregate(avg=Avg("rating"))["avg"]
         return round(average, 2) if average else 0
+
     def get_review_count(self, obj):
         return obj.reviews.count()
 
@@ -166,10 +192,6 @@ class OrderSerializer(serializers.ModelSerializer):
     def get_total_price(self, obj):
         return sum(item.price * item.quantity for item in obj.items.all())
     
-class CategorySerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Category
-        fields = ['id', 'name']
 
 class OrderItemDetailSerializer(serializers.ModelSerializer):
     product = serializers.PrimaryKeyRelatedField(read_only=True)

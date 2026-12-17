@@ -788,10 +788,18 @@ class ProductMetricApprovalView(APIView):
 
         if not all(approvals.values()):
             product.status = "rejected"
+            
         else:
             product.status = "verified"
-        product.save()
-        return Response({"status": product.status})
+        from .services.eco_score_explainer import generate_eco_score_explanation
+        product.eco_score_explanation = generate_eco_score_explanation(product)
+        product.save(generate_explanation=False)
+        return Response({
+            "message": "Product review completed.",
+            "status": product.status,
+            "eco_score": product.eco_score,
+            "eco_score_explanation": product.eco_score_explanation,
+            })
     
 class ShopAdminProductListView(ListAPIView):
     serializer_class = ProductSerializer
@@ -925,6 +933,7 @@ def featured_products(request):
     ).order_by("-created_at")[:3]
     serializer = ProductSerializer(products, many=True, context={"request": request})
     return Response(serializer.data)
+
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def set_featured_products(request):
@@ -953,6 +962,69 @@ def set_featured_products(request):
         },
         status=status.HTTP_200_OK,
     )
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def regenerate_eco_score_explanation(request, product_id):
+    if getattr(request.user.profile, "role", None) != "shop_admin":
+        return Response({"error": "Only shop admins can regenerate explanations."}, status=403)
+
+    product = get_object_or_404(Product, id=product_id)
+
+    from .services.eco_score_explainer import generate_eco_score_explanation
+
+    product.eco_score_explanation = generate_eco_score_explanation(product)
+    product.save(generate_explanation=False)
+
+    return Response({
+        "message": "EcoScore explanation regenerated.",
+        "eco_score_explanation": product.eco_score_explanation,
+    })
+
+@api_view(["PATCH"])
+@permission_classes([IsAdminUser])
+def admin_update_product(request, pk):
+    """
+    PATCH /api/shop_admin/products/<pk>/  -- Admin-only partial update (accepts {"status":"rejected"|"verified"|"pending"}).
+    """
+    product = get_object_or_404(Product, pk=pk)
+    status_val = request.data.get("status")
+    if not status_val:
+        return Response({"error": "status is required"}, status=400)
+    if status_val not in ["pending", "verified", "rejected"]:
+        return Response({"error": "invalid status"}, status=400)
+
+    product.status = status_val
+
+    # If verified, regenerate explanation; otherwise skip generation to avoid unnecessary API calls
+    if status_val == "verified":
+        try:
+            from .services.eco_score_explainer import generate_eco_score_explanation
+            product.eco_score_explanation = generate_eco_score_explanation(product)
+        except Exception as exc:
+            print("Explanation generation failed:", exc)
+
+    # Save but do not forward custom kwarg to super().save
+    product.save(generate_explanation=False)
+    return Response({"message": "Product updated", "status": product.status}, status=200)
+
+
+@api_view(["POST"])
+@permission_classes([IsAdminUser])
+def pending_product_reject(request, pk):
+    """
+    POST /api/shop-admin/pending-products/<pk>/reject/  -- mark a pending product as rejected.
+    """
+    product = get_object_or_404(Product, pk=pk)
+    # optional: enforce it was pending
+    # if product.status != "pending":
+    #     return Response({"error": "Product is not pending."}, status=400)
+
+    product.status = "rejected"
+    # Do not regenerate explanation when rejecting
+    product.save(generate_explanation=False)
+    return Response({"message": "Product rejected", "status": product.status}, status=200)
+
 
 
 

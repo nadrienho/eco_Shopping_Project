@@ -4,6 +4,7 @@ from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.conf import settings
 from django.core.validators import MinValueValidator, MaxValueValidator
+from django.utils.text import slugify
 import dj_database_url
 
 
@@ -26,13 +27,19 @@ class Profile(models.Model):
 # --- PRODUCT CATALOG ---
 class Category(models.Model):
     name = models.CharField(max_length=100, unique=True)
-    slug = models.SlugField(max_length=100, unique=True, help_text="URL-friendly name")
+    slug = models.SlugField(max_length=100, unique=True, help_text="URL-friendly name", blank=True)
 
     class Meta:
         verbose_name_plural = "Categories"
 
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = slugify(self.name)
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return self.name
+
 
 class Product(models.Model):
     STATUS_CHOICES = [
@@ -82,130 +89,183 @@ class Product(models.Model):
     vendor = models.ForeignKey(User, on_delete=models.CASCADE)
     created_at = models.DateTimeField(auto_now_add=True)
 
-    # New fields for EcoScore calculation
-    carbon_footprint = models.FloatField(default=0.0)  # Score for Carbon Footprint (1-100)
-    material_sustainability = models.FloatField(default=0.0)  # Score for Material Sustainability (1-100)
-    longevity = models.FloatField(default=0.0)  # Score for Longevity (1-100)
-    certifications = models.FloatField(default=0.0)  # Score for Certifications (1-100)
+    # Component Scores (0-100)
+    carbon_footprint = models.FloatField(default=0.0)
+    material_sustainability = models.FloatField(default=0.0)
+    longevity = models.FloatField(default=0.0) 
+    certifications = models.FloatField(default=0.0)
 
-    # Fields for CO2 calculation
-    weight = models.FloatField(default=0.0)  # Weight in kilograms
+    # Raw Inputs for calculations
+    weight = models.FloatField(default=0.0)
     material_type = models.CharField(max_length=50, choices=MATERIAL_CHOICES, default="cotton")
-    transport_distance = models.FloatField(default=2.0)  # Distance in kilometers
+    transport_distance = models.FloatField(default=2.0)
     transport_mode = models.CharField(max_length=10, choices=TRANSPORT_MODE_CHOICES, default="truck")
-    energy_usage = models.FloatField(default=0.0)  # Energy usage in kWh
-    grid_intensity = models.FloatField(default=0.2)  # Default grid intensity (kg CO2 per kWh)
+    energy_usage = models.FloatField(default=0.0)
+    grid_intensity = models.FloatField(default=0.2)
+    longevity_years = models.IntegerField(default=1) # Actual years input from vendor/user
 
-    # CO2 fields
-    co2_baseline = models.FloatField(default=0.0)  # Baseline CO2 emissions
-    actual_co2 = models.FloatField(default=0.0)  # Actual CO2 emissions
-    co2_saved = models.FloatField(default=0.0)  # CO2 saved
+    # CO2 Result fields
+    co2_baseline = models.FloatField(default=0.0)
+    actual_co2 = models.FloatField(default=0.0)
+    co2_saved = models.FloatField(default=0.0)
 
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="pending")
     image = models.ImageField(upload_to="ecoShop/", null=True, blank=True)
-
     featured = models.BooleanField(default=False)
 
-    def calculate_co2_baseline(self):
-        """
-        Calculate the baseline CO2 emissions based on the product category.
-        """
-        baseline_lookup = {
-            "Recycled": 7.0,
-            "Houseware": 25.0,
-            "Clothings": 10.0,
+
+    eco_score_explanation = models.TextField(blank=True, null=True)
+    greenwashing_score = models.FloatField(default=0.0)
+    greenwashing_flags = models.JSONField(default=list, blank=True)
+    greenwashing_explanation = models.TextField(blank=True, null=True)
+
+
+    # --- EcoScore Calculation Helpers ---
+
+    def calculate_carbon_footprint_score(self):
+        """Convert actual CO2 into a 0-100 score."""
+        if self.actual_co2 <= 1: return 95
+        if self.actual_co2 <= 3: return 85
+        if self.actual_co2 <= 7: return 70
+        if self.actual_co2 <= 15: return 50
+        if self.actual_co2 <= 30: return 30
+        return 10
+
+    def calculate_material_sustainability_score(self):
+        """Map material types to sustainability scores."""
+        material_scores = {
+            "recycled_polyester": 75, "virgin_polyester": 35, "cotton": 45,
+            "organic_cotton": 75, "conventional_cotton": 40, "linen": 85,
+            "hemp": 90, "wool": 45, "nylon": 30, "silk": 35,
+            "recycled_cardboard": 90, "virgin_paper": 50, "recycled_plastic_pet": 75,
+            "virgin_plastic_pet": 35, "bioplastic_pla": 65, "glass": 60,
+            "aluminum_recycled": 85, "aluminum_virgin": 25, "steel": 55,
+            "copper": 50, "lithium_ion_battery": 35, "bamboo": 95,
+            "cork": 95, "hardwood_timber": 70, "concrete": 40,
         }
-        return baseline_lookup.get(self.category.name, 0.0)
+        return material_scores.get(self.material_type, 50)
+
+    def calculate_longevity_score(self):
+        """Convert longevity years to a 0-100 score."""
+        years = self.longevity_years
+        if years >= 10: return 100
+        if years >= 7: return 85
+        if years >= 5: return 70
+        if years >= 3: return 50
+        if years >= 1: return 30
+        return 10
+
+    def calculate_certification_score(self):
+        """Returns certification score (placeholder logic)."""
+        # If certifications field is used as a count or a score directly
+        return self.certifications if self.certifications > 0 else 50
+
+    def calculate_co2_baseline(self):
+        baseline_lookup = {
+            "recycled": 7.0, "houseware": 25.0, "clothing": 10.0,
+            "electronics": 60.0, "beauty": 8.0, "accessories": 12.0,
+            "home": 25.0, "kitchen": 20.0,
+        }
+        category_name = self.category.name.strip().lower() if self.category else ""
+        return baseline_lookup.get(category_name, 10.0)
     
     def calculate_actual_co2(self):
-        """
-        Calculate the actual CO2 emissions for the product.
-        """
-        # Materials Impact
-        material_emission_factors = {
-            # Textiles & Fabrics
-            "recycled_polyester": 3.0,
-            "virgin_polyester": 12.0,
-            "organic_cotton": 2.5,
-            "conventional_cotton": 5.0,
-            "linen": 1.5,           # Very eco-friendly
-            "hemp": 1.2,            # Carbon sequestering
-            "wool": 14.0,           # High due to methane from sheep
-            "nylon": 16.0,          # Energy intensive synthetic
-            "silk": 25.0,           # High processing footprint
-
-            # Packaging & Plastics
-            "recycled_cardboard": 0.5,
-            "virgin_paper": 1.2,
-            "recycled_plastic_pet": 1.5,
-            "virgin_plastic_pet": 3.5,
-            "bioplastic_pla": 2.0,
-            "glass": 1.2,           # Heavy to transport, but recyclable
-            "aluminum_recycled": 0.6,
-            "aluminum_virgin": 11.5, # Massive energy saving via recycling
-
-            # Electronics & Metals
-            "steel": 1.9,
-            "copper": 3.8,
-            "lithium_ion_battery": 15.0, # Per kg of battery
-            
-            # Building / Hard Goods
-            "bamboo": 0.5,          # Rapidly renewable
-            "cork": 0.2,            # Carbon negative in some studies
-            "hardwood_timber": 0.8,
-            "concrete": 0.15,       # Low per kg, but used in massive quantities
+        material_factors = {
+            "recycled_polyester": 3.0, "virgin_polyester": 12.0, "organic_cotton": 2.5,
+            "conventional_cotton": 5.0, "linen": 1.5, "hemp": 1.2, "wool": 14.0,
+            "nylon": 16.0, "silk": 25.0, "recycled_cardboard": 0.5, "virgin_paper": 1.2,
+            "recycled_plastic_pet": 1.5, "virgin_plastic_pet": 3.5, "bioplastic_pla": 2.0,
+            "glass": 1.2, "aluminum_recycled": 0.6, "aluminum_virgin": 11.5,
+            "steel": 1.9, "copper": 3.8, "lithium_ion_battery": 15.0, "bamboo": 0.5,
+            "cork": 0.2, "hardwood_timber": 0.8, "concrete": 0.15,
         }
-        material_impact = self.weight * material_emission_factors.get(self.material_type, 0.0)
+        material_impact = self.weight * material_factors.get(self.material_type, 0.0)
 
-        # Transport Impact
-        transport_emission_factors = {
-            "air": 0.50,  # kg CO2 per tonne-km
-            "truck": 0.10,  # kg CO2 per tonne-km
-            "sea": 0.01,  # kg CO2 per tonne-km
-        }
-        transport_impact = (self.weight / 1000) * self.transport_distance * transport_emission_factors.get(self.transport_mode, 0.0)
+        transport_factors = {"air": 0.50, "truck": 0.10, "sea": 0.01}
+        transport_impact = (self.weight / 1000) * self.transport_distance * transport_factors.get(self.transport_mode, 0.0)
 
-        # Energy Impact
         energy_impact = self.energy_usage * self.grid_intensity
-
-        # Total CO2 Actual
         return material_impact + transport_impact + energy_impact
     
     def calculate_co2_saved(self):
-        """
-        Calculate CO2 saved as the difference between baseline and actual CO2 emissions.
-        """
         return max(self.co2_baseline - self.actual_co2, 0.0)
     
-    def save(self, *args, **kwargs):
-        # 1. Calculate raw CO2 values
+    # --- Persistence ---
+
+    def save(self, *args, generate_explanation: bool = True, **kwargs):
+        # 1. Calculate raw CO2 values first
         self.co2_baseline = self.calculate_co2_baseline()
         self.actual_co2 = self.calculate_actual_co2()
         self.co2_saved = self.calculate_co2_saved()
 
-        # 2. Derive the 1-100 scores for the EcoScore formula
-        # Example logic: Higher CO2 saved = Higher Carbon Score
-        if self.co2_baseline > 0:
-            self.carbon_footprint = min(100, (self.co2_saved / self.co2_baseline) * 100)
+        # 2. Calculate the 4 EcoScore component scores
+        self.carbon_footprint = self.calculate_carbon_footprint_score()
+        self.material_sustainability = self.calculate_material_sustainability_score()
+        self.longevity = self.calculate_longevity_score()
+        self.certifications = self.calculate_certification_score()
+
+        # 3. Handle Explanation Generation Logic
+        old_product = None
+        if self.pk:
+            try:
+                old_product = Product.objects.get(pk=self.pk)
+            except Product.DoesNotExist:
+                pass
+
+        explanation_fields = [
+            "carbon_footprint", "material_sustainability", "longevity",
+            "certifications", "weight", "material_type", "actual_co2"
+        ]
+
+        should_generate = not bool(self.eco_score_explanation)
+        if old_product and not should_generate:
+            for field in explanation_fields:
+                if getattr(old_product, field) != getattr(self, field):
+                    should_generate = True
+                    break
         
-        # Map material sustainability (Example logic)
-        eco_materials = ["organic_cotton", "recycled_polyester", "hemp", "bamboo"]
-        self.material_sustainability = 90 if self.material_type in eco_materials else 30
-        
+        if not generate_explanation:
+            should_generate = False
+
+        if should_generate:
+            try:
+                from .services.eco_score_explainer import generate_eco_score_explanation
+                new_explanation = generate_eco_score_explanation(self)
+                if new_explanation:
+                    self.eco_score_explanation = new_explanation
+            except Exception as exc:
+                print("Failed to generate eco explanation:", exc)
+
+        # 4. Greenwashing analysis: run for new products, or when the listing copy changed.
+        # Must happen before super().save() so the results are persisted.
+        greenwashing_fields = ["name", "description", "material_type", "category_id"]
+        should_generate_greenwashing = generate_explanation and (
+            old_product is None
+            or not self.greenwashing_explanation
+            or any(getattr(old_product, f) != getattr(self, f) for f in greenwashing_fields)
+        )
+
+        if should_generate_greenwashing:
+            try:
+                from .services.greenwashing_detector import detect_greenwashing
+
+                analysis = detect_greenwashing(self)
+                self.greenwashing_score = analysis.get("score", 0.0)
+                self.greenwashing_flags = analysis.get("flags", [])
+                self.greenwashing_explanation = analysis.get("explanation", "")
+            except Exception as exc:
+                print("Failed to generate greenwashing analysis:", exc)
+
         super().save(*args, **kwargs)
+
 
     @property
     def eco_score(self):
         """
-        Calculate the EcoScore using the weighted formula:
-        Score = (C × 0.40) + (M × 0.30) + (L × 0.20) + (Cert × 0.10)
+        Final Weighted Score: 
+        Carbon(40%) + Material(30%) + Longevity(20%) + Certs(10%)
         """
-        C = self.carbon_footprint
-        M = self.material_sustainability
-        L = self.longevity
-        Cert = self.certifications
-
-        # Weighted average formula
+        C, M, L, Cert = self.carbon_footprint, self.material_sustainability, self.longevity, self.certifications
         return round((C * 0.40) + (M * 0.30) + (L * 0.20) + (Cert * 0.10), 2)
 
     def __str__(self):
